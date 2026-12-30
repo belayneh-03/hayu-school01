@@ -1,0 +1,8 @@
+{
+  "name": "ScholarsLedger",
+  "description": "A full-stack school management system with a React frontend and Node.js backend for managing students, teachers, classes, attendance, grades, fees, and announcements.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
