@@ -2,10 +2,10 @@
 
 ## 1. Data Invariants
 
-1. **Verified Identity**: Every authenticated read/write requires `request.auth != null && request.auth.token.email_verified == true`.
+1. **Authenticated Identity & Verified Bootstrapped Admin**: Every read/write requires `request.auth != null`. Email-based bootstrapped admin access (`etenesh617@gmail.com`) strictly requires `request.auth.token.email_verified == true`.
 2. **Role Isolation & No Self-Promotion**:
-   - Users registering their own profile document in `/users/{userId}` can only create it with `role: 'pending'` unless they match the verified bootstrapped admin email (`belaynehgetachew272@gmail.com`).
-   - Non-admin users can never alter `role` or write to `/admins/{adminId}`.
+   - Users registering their own profile document in `/users/{userId}` can only create it with `role: 'pending'` unless they match the verified bootstrapped admin email (`etenesh617@gmail.com`).
+   - Non-admin users can never alter `role` or write to `/admins/{adminId}`. Only an admin-approved `uid` with role `staff`, `teacher`, or `admin` can read or modify school records.
 3. **PII Isolation**:
    - `/users/{userId}` containing email is readable only by its owner (`userId == request.auth.uid`) or an admin.
    - `/students`, `/teachers`, `/fees`, `/attendance`, `/grades` require `isStaffOrAbove()` (admin, teacher, or staff role verified in `/users/{uid}` or admin marker).
@@ -27,7 +27,7 @@
 ## 2. The "Dirty Dozen" Attack Payloads
 
 1. **Self-Role Escalation**: Pending user sends `POST /users/{uid}` with `{ role: "admin" }`. -> `PERMISSION_DENIED`.
-2. **Unverified Admin Email Spoof**: Caller with `email: "belaynehgetachew272@gmail.com"` and `email_verified: false` reads `/students`. -> `PERMISSION_DENIED`.
+2. **Unverified Admin Email Spoof**: Caller with `email: "etenesh617@gmail.com"` and `email_verified: false` reads `/students`. -> `PERMISSION_DENIED`.
 3. **Shadow Field Injection on Student**: Admin creates `/students/stu_1` with an extra key `isScholarshipWinner: true`. -> `PERMISSION_DENIED`.
 4. **Cross-User PII Read**: Non-admin user calls `get /users/otherUid`. -> `PERMISSION_DENIED`.
 5. **Poisoned Document ID**: Caller writes `/students/bad id with spaces; DROP`. -> `PERMISSION_DENIED`.

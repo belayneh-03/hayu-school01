@@ -183,11 +183,36 @@ export function SettingsView({ settings, uid, isAdmin, onRefresh, onToast }: Set
       {/* Staff Role Access (Admin Only) */}
       {isAdmin ? (
         <div className="bg-white border border-[#E4E7EC] rounded-lg overflow-hidden">
-          <div className="px-6 py-4 border-b border-[#E4E7EC]">
-            <h2 className="text-base font-semibold text-[#0F172A]">Staff Access &amp; Approvals</h2>
-            <p className="text-xs text-[#64748B] mt-0.5">
-              Approve new accounts and assign Teacher, Staff, or Administrator roles
-            </p>
+          <div className="px-6 py-4 border-b border-[#E4E7EC] flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base font-semibold text-[#0F172A]">
+                Staff Access &amp; Approvals
+                {users.filter((u) => u.role === 'pending').length > 0 ? (
+                  <span className="ml-2 text-xs font-medium text-[#B45309]">
+                    ({users.filter((u) => u.role === 'pending').length} pending)
+                  </span>
+                ) : null}
+              </h2>
+              <p className="text-xs text-[#64748B] mt-0.5">
+                Approve newly created accounts and assign Student, Staff, Teacher, or Administrator roles
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={loadingUsers}
+              onClick={() => {
+                setLoadingUsers(true);
+                fetchUsersForAdmin()
+                  .then((list) => setUsers(list))
+                  .catch((err) => {
+                    onToast(err instanceof Error ? err.message : 'Could not refresh accounts.', 'error');
+                  })
+                  .finally(() => setLoadingUsers(false));
+              }}
+              className="px-3 py-1.5 text-xs font-medium text-[#334155] border border-[#E4E7EC] rounded-md hover:bg-[#F8FAFC] disabled:opacity-50 cursor-pointer"
+            >
+              {loadingUsers ? 'Refreshing...' : 'Refresh list'}
+            </button>
           </div>
           {loadingUsers ? (
             <p className="px-6 py-8 text-sm text-[#64748B]">Loading accounts...</p>
@@ -202,8 +227,17 @@ export function SettingsView({ settings, uid, isAdmin, onRefresh, onToast }: Set
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E4E7EC]">
-                  {users.map((u) => (
-                    <tr key={u.uid} className="hover:bg-[#F8FAFC]">
+                  {[...users]
+                    .sort((a, b) => {
+                      if (a.role === 'pending' && b.role !== 'pending') return -1;
+                      if (a.role !== 'pending' && b.role === 'pending') return 1;
+                      return a.email.localeCompare(b.email);
+                    })
+                    .map((u) => (
+                    <tr
+                      key={u.uid}
+                      className={`hover:bg-[#F8FAFC] ${u.role === 'pending' ? 'bg-[#FFFBEB]/50' : ''}`}
+                    >
                       <td className="px-6 py-3 font-medium text-[#0F172A]">{u.displayName}</td>
                       <td className="px-4 py-3 font-mono text-xs text-[#475569]">{u.email}</td>
                       <td className="px-6 py-3 text-right">
@@ -214,6 +248,7 @@ export function SettingsView({ settings, uid, isAdmin, onRefresh, onToast }: Set
                           className="px-2.5 py-1.5 text-xs font-medium border border-[#E4E7EC] rounded-md bg-white disabled:bg-[#F8FAFC] disabled:text-[#64748B]"
                         >
                           <option value="pending">Pending</option>
+                          <option value="student">Student</option>
                           <option value="staff">Staff</option>
                           <option value="teacher">Teacher</option>
                           <option value="admin">Admin</option>

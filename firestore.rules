@@ -48,17 +48,17 @@ service cloud.firestore {
     }
 
     function isBootstrappedAdmin() {
-      return isVerified() && request.auth.token.email == 'belaynehgetachew272@gmail.com';
+      return isVerified() && request.auth.token.email == 'etenesh617@gmail.com';
     }
 
     function isAdmin() {
       return isBootstrappedAdmin() || (
-        isVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
       );
     }
 
     function hasUserProfile() {
-      return isVerified() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+      return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
     }
 
     function getUserRole() {
@@ -67,6 +67,14 @@ service cloud.firestore {
 
     function isStaffOrAbove() {
       return isAdmin() || (hasUserProfile() && getUserRole() in ['admin', 'teacher', 'staff']);
+    }
+
+    function isStudentRole() {
+      return hasUserProfile() && getUserRole() == 'student';
+    }
+
+    function isApprovedMember() {
+      return isStaffOrAbove() || isStudentRole();
     }
 
     function isTeacherOrAdmin() {
@@ -89,7 +97,7 @@ service cloud.firestore {
         isValidId(data.uid) &&
         isValidString(data.displayName, 1, 120) &&
         isValidEmail(data.email) &&
-        data.role in ['admin', 'teacher', 'staff', 'pending'] &&
+        data.role in ['admin', 'teacher', 'staff', 'student', 'pending'] &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -271,9 +279,9 @@ service cloud.firestore {
 
     // --- Admins Allowlist ---
     match /admins/{adminId} {
-      allow get: if isVerified() && isValidId(adminId) && (adminId == request.auth.uid || isAdmin());
+      allow get: if isSignedIn() && isValidId(adminId) && (adminId == request.auth.uid || isAdmin());
       allow list: if isAdmin();
-      allow create: if isVerified() &&
+      allow create: if isSignedIn() &&
         isValidId(adminId) &&
         isValidAdminRecord(incoming()) &&
         incoming().uid == adminId &&
@@ -281,14 +289,14 @@ service cloud.firestore {
         incoming().createdAt == request.time &&
         isAdmin();
       allow update: if false;
-      allow delete: if isVerified() && isValidId(adminId) && isBootstrappedAdmin() && adminId != request.auth.uid;
+      allow delete: if isSignedIn() && isValidId(adminId) && isBootstrappedAdmin() && adminId != request.auth.uid;
     }
 
     // --- User Profiles (Strict PII Isolation) ---
     match /users/{userId} {
-      allow get: if isVerified() && isValidId(userId) && (userId == request.auth.uid || isAdmin());
+      allow get: if isSignedIn() && isValidId(userId) && (userId == request.auth.uid || isAdmin());
       allow list: if isAdmin();
-      allow create: if isVerified() &&
+      allow create: if isSignedIn() &&
         isValidId(userId) &&
         isValidUserProfile(incoming()) &&
         incoming().uid == userId &&
@@ -302,7 +310,7 @@ service cloud.firestore {
             incoming().role == 'pending'
           )
         );
-      allow update: if isVerified() &&
+      allow update: if isSignedIn() &&
         isValidId(userId) &&
         isValidUserProfile(incoming()) &&
         incoming().uid == existing().uid &&
@@ -313,21 +321,21 @@ service cloud.firestore {
           (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'updatedAt'])) ||
           (userId == request.auth.uid && incoming().role == existing().role && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt']))
         );
-      allow delete: if isVerified() && isValidId(userId) && isAdmin() && userId != request.auth.uid;
+      allow delete: if isSignedIn() && isValidId(userId) && isAdmin() && userId != request.auth.uid;
     }
 
     // --- School Settings ---
     match /settings/{schoolId} {
-      allow get: if isVerified() && isValidId(schoolId) && schoolId == 'primary' && isStaffOrAbove();
+      allow get: if isSignedIn() && isValidId(schoolId) && schoolId == 'primary' && isApprovedMember();
       allow list: if isAdmin();
-      allow create: if isVerified() &&
+      allow create: if isSignedIn() &&
         isValidId(schoolId) &&
         schoolId == 'primary' &&
         isValidSchoolSettings(incoming()) &&
         incoming().updatedBy == request.auth.uid &&
         incoming().updatedAt == request.time &&
         isAdmin();
-      allow update: if isVerified() &&
+      allow update: if isSignedIn() &&
         isValidId(schoolId) &&
         schoolId == 'primary' &&
         isValidSchoolSettings(incoming()) &&
@@ -340,9 +348,9 @@ service cloud.firestore {
 
     // --- Students ---
     match /students/{studentId} {
-      allow get: if isVerified() && isValidId(studentId) && isStaffOrAbove();
+      allow get: if isSignedIn() && isValidId(studentId) && isStaffOrAbove();
       allow list: if isStaffOrAbove();
-      allow create: if isVerified() &&
+      allow create: if isSignedIn() &&
         isValidId(studentId) &&
         isValidStudent(incoming()) &&
         incoming().ownerId == request.auth.uid &&
@@ -350,7 +358,7 @@ service cloud.firestore {
         incoming().updatedAt == request.time &&
         (incoming().classId == '' || exists(/databases/$(database)/documents/classes/$(incoming().classId))) &&
         isStaffOrAbove();
-      allow update: if isVerified() &&
+      allow update: if isSignedIn() &&
         isValidId(studentId) &&
         isValidStudent(incoming()) &&
         incoming().ownerId == existing().ownerId &&
@@ -368,21 +376,21 @@ service cloud.firestore {
             ])
           )
         );
-      allow delete: if isVerified() && isValidId(studentId) && isAdmin();
+      allow delete: if isSignedIn() && isValidId(studentId) && isAdmin();
     }
 
     // --- Teachers ---
     match /teachers/{teacherId} {
-      allow get: if isVerified() && isValidId(teacherId) && isStaffOrAbove();
+      allow get: if isSignedIn() && isValidId(teacherId) && isStaffOrAbove();
       allow list: if isStaffOrAbove();
-      allow create: if isVerified() &&
+      allow create: if isSignedIn() &&
         isValidId(teacherId) &&
         isValidTeacher(incoming()) &&
         incoming().ownerId == request.auth.uid &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time &&
         isAdmin();
-      allow update: if isVerified() &&
+      allow update: if isSignedIn() &&
         isValidId(teacherId) &&
         isValidTeacher(incoming()) &&
         incoming().ownerId == existing().ownerId &&
@@ -393,14 +401,14 @@ service cloud.firestore {
           'phone', 'status', 'updatedAt'
         ]) &&
         isAdmin();
-      allow delete: if isVerified() && isValidId(teacherId) && isAdmin();
+      allow delete: if isSignedIn() && isValidId(teacherId) && isAdmin();
     }
 
     // --- Classes ---
     match /classes/{classId} {
-      allow get: if isVerified() && isValidId(classId) && isStaffOrAbove();
-      allow list: if isStaffOrAbove();
-      allow create: if isVerified() &&
+      allow get: if isSignedIn() && isValidId(classId) && isApprovedMember();
+      allow list: if isApprovedMember();
+      allow create: if isSignedIn() &&
         isValidId(classId) &&
         isValidSchoolClass(incoming()) &&
         incoming().ownerId == request.auth.uid &&
@@ -408,7 +416,7 @@ service cloud.firestore {
         incoming().updatedAt == request.time &&
         (incoming().teacherId == '' || exists(/databases/$(database)/documents/teachers/$(incoming().teacherId))) &&
         isAdmin();
-      allow update: if isVerified() &&
+      allow update: if isSignedIn() &&
         isValidId(classId) &&
         isValidSchoolClass(incoming()) &&
         incoming().ownerId == existing().ownerId &&
@@ -420,14 +428,14 @@ service cloud.firestore {
           'schedule', 'capacity', 'updatedAt'
         ]) &&
         isAdmin();
-      allow delete: if isVerified() && isValidId(classId) && isAdmin();
+      allow delete: if isSignedIn() && isValidId(classId) && isAdmin();
     }
 
     // --- Attendance ---
     match /attendance/{recordId} {
-      allow get: if isVerified() && isValidId(recordId) && isStaffOrAbove();
+      allow get: if isSignedIn() && isValidId(recordId) && isStaffOrAbove();
       allow list: if isStaffOrAbove();
-      allow create: if isVerified() &&
+      allow create: if isSignedIn() &&
         isValidId(recordId) &&
         isValidAttendanceRecord(incoming()) &&
         incoming().recordedBy == request.auth.uid &&
@@ -436,7 +444,7 @@ service cloud.firestore {
         exists(/databases/$(database)/documents/students/$(incoming().studentId)) &&
         exists(/databases/$(database)/documents/classes/$(incoming().classId)) &&
         isTeacherOrAdmin();
-      allow update: if isVerified() &&
+      allow update: if isSignedIn() &&
         isValidId(recordId) &&
         isValidAttendanceRecord(incoming()) &&
         incoming().studentId == existing().studentId &&
@@ -449,14 +457,14 @@ service cloud.firestore {
           isAdmin() ||
           (isTeacherOrAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'note', 'recordedBy', 'updatedAt']))
         );
-      allow delete: if isVerified() && isValidId(recordId) && isAdmin();
+      allow delete: if isSignedIn() && isValidId(recordId) && isAdmin();
     }
 
     // --- Grades ---
     match /grades/{gradeId} {
-      allow get: if isVerified() && isValidId(gradeId) && isStaffOrAbove();
+      allow get: if isSignedIn() && isValidId(gradeId) && isStaffOrAbove();
       allow list: if isStaffOrAbove();
-      allow create: if isVerified() &&
+      allow create: if isSignedIn() &&
         isValidId(gradeId) &&
         isValidGradeRecord(incoming()) &&
         incoming().recordedBy == request.auth.uid &&
@@ -465,7 +473,7 @@ service cloud.firestore {
         exists(/databases/$(database)/documents/students/$(incoming().studentId)) &&
         exists(/databases/$(database)/documents/classes/$(incoming().classId)) &&
         isTeacherOrAdmin();
-      allow update: if isVerified() &&
+      allow update: if isSignedIn() &&
         isValidId(gradeId) &&
         isValidGradeRecord(incoming()) &&
         incoming().studentId == existing().studentId &&
@@ -477,14 +485,14 @@ service cloud.firestore {
           isAdmin() ||
           (isTeacherOrAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['assessmentTitle', 'category', 'score', 'maxScore', 'term', 'recordedBy', 'updatedAt']))
         );
-      allow delete: if isVerified() && isValidId(gradeId) && isTeacherOrAdmin();
+      allow delete: if isSignedIn() && isValidId(gradeId) && isTeacherOrAdmin();
     }
 
     // --- Fees ---
     match /fees/{feeId} {
-      allow get: if isVerified() && isValidId(feeId) && isStaffOrAbove();
+      allow get: if isSignedIn() && isValidId(feeId) && isStaffOrAbove();
       allow list: if isStaffOrAbove();
-      allow create: if isVerified() &&
+      allow create: if isSignedIn() &&
         isValidId(feeId) &&
         isValidFeeInvoice(incoming()) &&
         incoming().ownerId == request.auth.uid &&
@@ -492,7 +500,7 @@ service cloud.firestore {
         incoming().updatedAt == request.time &&
         exists(/databases/$(database)/documents/students/$(incoming().studentId)) &&
         isAdmin();
-      allow update: if isVerified() &&
+      allow update: if isSignedIn() &&
         isValidId(feeId) &&
         isValidFeeInvoice(incoming()) &&
         incoming().studentId == existing().studentId &&
@@ -510,21 +518,24 @@ service cloud.firestore {
             incoming().diff(existing()).affectedKeys().hasOnly(['amountPaid', 'status', 'updatedAt'])
           )
         );
-      allow delete: if isVerified() && isValidId(feeId) && isAdmin();
+      allow delete: if isSignedIn() && isValidId(feeId) && isAdmin();
     }
 
     // --- Announcements ---
     match /announcements/{announcementId} {
-      allow get: if isVerified() && isValidId(announcementId) && isStaffOrAbove();
-      allow list: if isStaffOrAbove();
-      allow create: if isVerified() &&
+      allow get: if isSignedIn() && isValidId(announcementId) && (
+        isStaffOrAbove() ||
+        (isStudentRole() && existing().audience in ['all', 'students'])
+      );
+      allow list: if isStaffOrAbove() || (isStudentRole() && existing().audience in ['all', 'students']);
+      allow create: if isSignedIn() &&
         isValidId(announcementId) &&
         isValidAnnouncement(incoming()) &&
         incoming().authorId == request.auth.uid &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time &&
         isTeacherOrAdmin();
-      allow update: if isVerified() &&
+      allow update: if isSignedIn() &&
         isValidId(announcementId) &&
         isValidAnnouncement(incoming()) &&
         incoming().authorId == existing().authorId &&
@@ -534,7 +545,7 @@ service cloud.firestore {
           isAdmin() ||
           (isTeacherOrAdmin() && existing().authorId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'body', 'audience', 'priority', 'updatedAt']))
         );
-      allow delete: if isVerified() && isValidId(announcementId) && (isAdmin() || (isTeacherOrAdmin() && existing().authorId == request.auth.uid));
+      allow delete: if isSignedIn() && isValidId(announcementId) && (isAdmin() || (isTeacherOrAdmin() && existing().authorId == request.auth.uid));
     }
   }
 }

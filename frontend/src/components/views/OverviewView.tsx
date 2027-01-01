@@ -18,7 +18,7 @@ import type {
   SchoolSettings,
 } from '../../types/school';
 
-const LIBRARY_IMAGE = '/src/assets/images/school_library_interior_1798591276531.jpg';
+const HEADER_BACKGROUND_IMAGE = '/assets/aistudio/5888777540577464386_121_f60a0dd1.jpg';
 
 interface OverviewViewProps {
   settings: SchoolSettings | null;
@@ -26,6 +26,8 @@ interface OverviewViewProps {
   analyticsLoading: boolean;
   announcements: Announcement[];
   isAdmin: boolean;
+  isStudent?: boolean;
+  classCount?: number;
   isEmpty: boolean;
   seeding: boolean;
   onLoadSample: () => void;
@@ -47,6 +49,8 @@ export function OverviewView({
   analyticsLoading,
   announcements,
   isAdmin,
+  isStudent = false,
+  classCount = 0,
   isEmpty,
   seeding,
   onLoadSample,
@@ -57,17 +61,133 @@ export function OverviewView({
   const schoolName = settings?.schoolName || 'Alderbrook Academy';
   const termLine = `${settings?.academicYear || '2026-2027'} · ${settings?.currentTerm || 'Term 2'}`;
 
+  if (isStudent) {
+    const importantCount = announcements.filter((a) => a.priority === 'important').length;
+    return (
+      <div className="space-y-6">
+        {/* School Header Strip */}
+        <div className="relative rounded-lg overflow-hidden border border-[#E4E7EC] h-44 sm:h-48 bg-[#1B365D]">
+          {!imgFailed ? (
+            <img
+              src={HEADER_BACKGROUND_IMAGE}
+              alt="Hayu School header background"
+              referrerPolicy="no-referrer"
+              onError={() => setImgFailed(true)}
+              className="w-full h-full object-cover object-top"
+            />
+          ) : (
+            <div className="w-full h-full bg-gradient-to-r from-[#1B365D] to-[#2C4F7C]" />
+          )}
+          <div className="absolute inset-0 bg-gradient-to-r from-[#0F172A]/85 via-[#0F172A]/55 to-[#0F172A]/20" />
+          <div className="absolute inset-0 px-6 sm:px-8 flex flex-col justify-center sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div className="text-white max-w-xl">
+              <p className="text-xs text-white/80 font-medium mb-1">{termLine}</p>
+              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight leading-tight">
+                {schoolName}
+              </h1>
+              {settings?.address ? (
+                <p className="text-xs text-white/75 mt-1.5 truncate">{settings.address}</p>
+              ) : null}
+            </div>
+            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => onNavigate('classes')}
+                className="px-4 py-2 text-sm font-medium text-white bg-white/15 border border-white/30 rounded-md hover:bg-white/25 transition-colors whitespace-nowrap cursor-pointer"
+              >
+                View classes
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate('announcements')}
+                className="px-4 py-2 text-sm font-medium text-[#0F172A] bg-white rounded-md hover:bg-[#F1F5F9] transition-colors whitespace-nowrap cursor-pointer"
+              >
+                View announcements
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Student Notices Summary */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <button
+            type="button"
+            onClick={() => onNavigate('classes')}
+            className="bg-white border border-[#E4E7EC] rounded-lg p-5 text-left hover:bg-[#F8FAFC] transition-colors cursor-pointer"
+          >
+            <p className="text-xs font-medium text-[#64748B]">Classes</p>
+            <p className="text-2xl font-bold font-mono tabular-nums text-[#0F172A] mt-2">
+              {classCount}
+            </p>
+            <p className="text-xs text-[#64748B] mt-1.5">View schedule (read-only)</p>
+          </button>
+          <div className="bg-white border border-[#E4E7EC] rounded-lg p-5">
+            <p className="text-xs font-medium text-[#64748B]">School Announcements</p>
+            <p className="text-2xl font-bold font-mono tabular-nums text-[#0F172A] mt-2">
+              {announcements.length}
+            </p>
+            <p className="text-xs text-[#64748B] mt-1.5">Posted for all students</p>
+          </div>
+          <div className="bg-white border border-[#E4E7EC] rounded-lg p-5">
+            <p className="text-xs font-medium text-[#64748B]">Important Notices</p>
+            <p className="text-2xl font-bold font-mono tabular-nums text-[#0F172A] mt-2">
+              {importantCount}
+            </p>
+            <p className="text-xs text-[#64748B] mt-1.5">Marked as high priority</p>
+          </div>
+        </div>
+
+        {/* Recent Announcements */}
+        <div className="bg-white border border-[#E4E7EC] rounded-lg flex flex-col">
+          <div className="px-6 py-4 border-b border-[#E4E7EC] flex items-center justify-between">
+            <h2 className="text-base font-semibold text-[#0F172A]">Recent Announcements</h2>
+            <button
+              type="button"
+              onClick={() => onNavigate('announcements')}
+              className="text-xs font-medium text-[#1B365D] hover:underline whitespace-nowrap cursor-pointer"
+            >
+              View all
+            </button>
+          </div>
+          {announcements.length > 0 ? (
+            <div className="divide-y divide-[#E4E7EC]">
+              {announcements.slice(0, 6).map((ann) => (
+                <div key={ann.id} className="px-6 py-4">
+                  <div className="text-xs text-[#64748B] flex items-center gap-1.5 mb-1">
+                    <span className={ann.priority === 'important' ? 'text-[#B91C1C] font-medium' : ''}>
+                      {ann.priority === 'important' ? 'Important' : 'Notice'}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span className="capitalize">{ann.audience}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>By {ann.authorName}</span>
+                  </div>
+                  <p className="text-sm font-semibold text-[#0F172A] leading-snug">{ann.title}</p>
+                  <p className="text-xs text-[#475569] mt-1 whitespace-pre-wrap">{ann.body}</p>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="px-6 py-10 text-sm text-[#64748B] text-center">
+              No announcements posted yet.
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
       {/* Architectural School Header Strip */}
       <div className="relative rounded-lg overflow-hidden border border-[#E4E7EC] h-44 sm:h-48 bg-[#1B365D]">
         {!imgFailed ? (
           <img
-            src={LIBRARY_IMAGE}
-            alt="School library commons with wooden reading tables"
+            src={HEADER_BACKGROUND_IMAGE}
+            alt="Hayu School header background"
             referrerPolicy="no-referrer"
             onError={() => setImgFailed(true)}
-            className="w-full h-full object-cover object-center"
+            className="w-full h-full object-cover object-top"
           />
         ) : (
           <div className="w-full h-full bg-gradient-to-r from-[#1B365D] to-[#2C4F7C]" />

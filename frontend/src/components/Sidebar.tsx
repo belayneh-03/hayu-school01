@@ -51,7 +51,16 @@ export function Sidebar({
       ? 'Administrator'
       : profile.role === 'teacher'
         ? 'Teacher'
-        : 'Staff';
+        : profile.role === 'student'
+          ? 'Student'
+          : 'Staff';
+
+  const visibleNavItems =
+    profile.role === 'student'
+      ? NAV_ITEMS.filter(
+          (item) => item.id === 'overview' || item.id === 'classes' || item.id === 'announcements',
+        )
+      : NAV_ITEMS;
 
   const content = (
     <div className="h-full flex flex-col bg-white border-r border-[#E4E7EC]">
@@ -62,7 +71,7 @@ export function Sidebar({
             <BookOpenCheck className="w-4 h-4" />
           </div>
           <span className="font-display font-bold text-base tracking-tight text-[#0F172A] truncate">
-            ScholarsLedger
+            Hayu School
           </span>
         </div>
         <button
@@ -83,7 +92,7 @@ export function Sidebar({
 
       {/* Nav Links */}
       <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-0.5" aria-label="Primary navigation">
-        {NAV_ITEMS.map((item) => {
+        {visibleNavItems.map((item) => {
           const Icon = item.icon;
           const isActive = active === item.id;
           return (

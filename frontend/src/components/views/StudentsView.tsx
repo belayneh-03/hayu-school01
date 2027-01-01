@@ -36,6 +36,7 @@ const EMPTY_FORM = {
   firstName: '',
   lastName: '',
   gradeLevel: 'Grade 10',
+  homeroomGrade: 'Grade 10',
   classId: '',
   dateOfBirth: '',
   gender: 'Unspecified' as StudentGender,
@@ -108,21 +109,36 @@ export function StudentsView({
     });
   }, [students, search, statusFilter, gradeFilter]);
 
+  function findClassIdForGrade(gradeLevel: string): string {
+    return classes.find((c) => c.gradeLevel === gradeLevel)?.id || '';
+  }
+
   function openCreate() {
     setEditing(null);
     const nextNum = 2601 + students.length;
-    setForm({ ...EMPTY_FORM, studentCode: `STU-${nextNum}`, classId: classes[0]?.id || '' });
+    const defaultGrade = gradeFilter !== 'all' ? gradeFilter : 'Grade 10';
+    setForm({
+      ...EMPTY_FORM,
+      studentCode: `STU-${nextNum}`,
+      gradeLevel: defaultGrade,
+      homeroomGrade: defaultGrade,
+      classId: findClassIdForGrade(defaultGrade),
+    });
     setFormError(null);
     setModalOpen(true);
   }
 
   function openEdit(student: Student) {
     setEditing(student);
+    const existingHomeroomGrade = student.classId
+      ? classMap.get(student.classId)?.gradeLevel || student.gradeLevel
+      : '';
     setForm({
       studentCode: student.studentCode,
       firstName: student.firstName,
       lastName: student.lastName,
       gradeLevel: student.gradeLevel,
+      homeroomGrade: existingHomeroomGrade,
       classId: student.classId,
       dateOfBirth: student.dateOfBirth,
       gender: student.gender,
@@ -207,13 +223,13 @@ export function StudentsView({
     try {
       await downloadCsvExport({
         entity: 'students',
-        headers: ['Student Code', 'First Name', 'Last Name', 'Grade Level', 'Class', 'Guardian', 'Guardian Phone', 'Status'],
+        headers: ['Student Code', 'First Name', 'Last Name', 'Grade Level', 'Homeroom Grade', 'Guardian', 'Guardian Phone', 'Status'],
         rows: filtered.map((s) => [
           s.studentCode,
           s.firstName,
           s.lastName,
           s.gradeLevel,
-          classMap.get(s.classId)?.name || 'Unassigned',
+          s.classId ? classMap.get(s.classId)?.gradeLevel || s.gradeLevel : 'Unassigned',
           s.guardianName,
           s.guardianPhone,
           s.enrollmentStatus,
@@ -319,7 +335,7 @@ export function StudentsView({
                 <tr className="border-b border-[#E4E7EC] bg-[#F8FAFC] text-left text-xs font-medium text-[#64748B]">
                   <th className="px-5 py-3">Code</th>
                   <th className="px-4 py-3">Student</th>
-                  <th className="px-4 py-3">Grade · Class</th>
+                  <th className="px-4 py-3">Grade</th>
                   <th className="px-4 py-3">Guardian</th>
                   <th className="px-4 py-3">Status</th>
                   <th className="px-5 py-3 text-right">Actions</th>
@@ -327,7 +343,6 @@ export function StudentsView({
               </thead>
               <tbody className="divide-y divide-[#E4E7EC]">
                 {filtered.map((student) => {
-                  const cls = classMap.get(student.classId);
                   const statusClass =
                     student.enrollmentStatus === 'active'
                       ? 'text-[#15803D]'
@@ -343,7 +358,7 @@ export function StudentsView({
                         {student.firstName} {student.lastName}
                       </td>
                       <td className="px-4 py-3 text-[#475569] whitespace-nowrap">
-                        {student.gradeLevel} · {cls ? cls.name : 'Unassigned'}
+                        {student.gradeLevel}
                       </td>
                       <td className="px-4 py-3 text-[#475569] whitespace-nowrap">
                         {student.guardianName || '—'}
@@ -469,7 +484,15 @@ export function StudentsView({
               <span className="text-xs font-medium text-[#334155]">Grade level</span>
               <select
                 value={form.gradeLevel}
-                onChange={(e) => setForm({ ...form, gradeLevel: e.target.value })}
+                onChange={(e) => {
+                  const nextGrade = e.target.value;
+                  setForm({
+                    ...form,
+                    gradeLevel: nextGrade,
+                    homeroomGrade: nextGrade,
+                    classId: findClassIdForGrade(nextGrade),
+                  });
+                }}
                 className="mt-1 w-full px-3 py-2 text-sm border border-[#E4E7EC] rounded-md bg-white"
               >
                 {GRADE_LEVELS.map((g) => (
@@ -480,14 +503,26 @@ export function StudentsView({
             <label className="block">
               <span className="text-xs font-medium text-[#334155]">Homeroom class</span>
               <select
-                value={form.classId}
-                onChange={(e) => setForm({ ...form, classId: e.target.value })}
+                value={form.homeroomGrade}
+                onChange={(e) => {
+                  const selectedGrade = e.target.value;
+                  if (!selectedGrade) {
+                    setForm({ ...form, homeroomGrade: '', classId: '' });
+                    return;
+                  }
+                  setForm({
+                    ...form,
+                    gradeLevel: selectedGrade,
+                    homeroomGrade: selectedGrade,
+                    classId: findClassIdForGrade(selectedGrade),
+                  });
+                }}
                 className="mt-1 w-full px-3 py-2 text-sm border border-[#E4E7EC] rounded-md bg-white"
               >
                 <option value="">Unassigned</option>
-                {classes.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name} ({c.gradeLevel})
+                {GRADE_LEVELS.map((g) => (
+                  <option key={g} value={g}>
+                    {g}
                   </option>
                 ))}
               </select>

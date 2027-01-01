@@ -11,6 +11,7 @@ interface AnnouncementsViewProps {
   authorName: string;
   canPost: boolean;
   isAdmin: boolean;
+  isStudent?: boolean;
   onRefresh: () => Promise<void>;
   onToast: (message: string, tone?: 'ok' | 'error') => void;
 }
@@ -21,6 +22,7 @@ export function AnnouncementsView({
   authorName,
   canPost,
   isAdmin,
+  isStudent = false,
   onRefresh,
   onToast,
 }: AnnouncementsViewProps) {
@@ -36,9 +38,17 @@ export function AnnouncementsView({
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Announcement | null>(null);
 
+  const audienceTabs = isStudent
+    ? (['all', 'students'] as const)
+    : (['all', 'teachers', 'students', 'parents'] as const);
+
   const filtered = useMemo(
-    () => announcements.filter((a) => audienceFilter === 'all' || a.audience === audienceFilter),
-    [announcements, audienceFilter],
+    () =>
+      announcements.filter((a) => {
+        if (isStudent && a.audience !== 'all' && a.audience !== 'students') return false;
+        return audienceFilter === 'all' || a.audience === audienceFilter;
+      }),
+    [announcements, audienceFilter, isStudent],
   );
 
   async function handleSubmit(e: React.FormEvent) {
@@ -94,7 +104,7 @@ export function AnnouncementsView({
       </div>
 
       <div className="flex items-center gap-1 p-1 bg-[#E4E7EC]/60 rounded-md w-fit">
-        {(['all', 'teachers', 'students', 'parents'] as const).map((aud) => (
+        {audienceTabs.map((aud) => (
           <button
             key={aud}
             type="button"

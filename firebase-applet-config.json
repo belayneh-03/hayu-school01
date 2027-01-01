@@ -1,12 +1,12 @@
 {
-  "projectId": "effortless-rune-6f6vf",
-  "appId": "1:1040205762720:web:8c4db4911518b5904c39c5",
-  "apiKey": "AIzaSyB3XTWnjY46cokihv_pBXFltCCpZ-WtcPI",
-  "authDomain": "effortless-rune-6f6vf.firebaseapp.com",
-  "firestoreDatabaseId": "ai-studio-2831bc1a-e7f4-4f87-b184-a16d99f700e2",
-  "storageBucket": "effortless-rune-6f6vf.firebasestorage.app",
-  "messagingSenderId": "1040205762720",
+  "projectId": "student-portal-debfd",
+  "appId": "1:907294507564:web:26cb475db2728646f8c789",
+  "apiKey": "AIzaSyBRYafeRqORZmsncUB1uLarhUJDyzIuDs8",
+  "authDomain": "student-portal-debfd.firebaseapp.com",
+  "firestoreDatabaseId": "ai-studio-hayuschool01-70d96587-1320-4d07-8163-9b9b6b1c0594",
+  "storageBucket": "student-portal-debfd.firebasestorage.app",
+  "messagingSenderId": "907294507564",
   "measurementId": "",
-  "oAuthClientId": "1040205762720-ogrgcbs5rms1crmrt570vdt3djr7q48t.apps.googleusercontent.com",
+  "oAuthClientId": "907294507564-ceaaooclecl072dj9elmjk63gheaefpv.apps.googleusercontent.com",
   "recaptchaSiteKey": ""
 }

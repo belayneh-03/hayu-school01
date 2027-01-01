@@ -54,7 +54,7 @@
         },
         "role": {
           "type": "string",
-          "enum": ["admin", "teacher", "staff", "pending"]
+          "enum": ["admin", "teacher", "staff", "student", "pending"]
         },
         "createdAt": {
           "type": "string",

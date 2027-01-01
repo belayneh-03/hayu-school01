@@ -1,5 +1,14 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  createUserWithEmailAndPassword,
+  onAuthStateChanged,
+  sendEmailVerification,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signOut,
+  updateProfile,
+  type User,
+} from 'firebase/auth';
 import { Menu, RefreshCw } from 'lucide-react';
 import {
   auth,
@@ -10,6 +19,7 @@ import {
 import {
   ensureUserProfile,
   fetchAllSchoolData,
+  fetchStudentDashboardData,
   seedSampleSchoolData,
 } from './lib/schoolService';
 import { fetchAnalyticsOverview } from './lib/api';
@@ -25,6 +35,7 @@ import type {
   Student,
   Teacher,
   UserProfile,
+  UserRole,
 } from './types/school';
 import { PendingApprovalView, SignInView } from './components/AuthGate';
 import { Sidebar } from './components/Sidebar';
@@ -56,6 +67,10 @@ export default function App() {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [approvalChecking, setApprovalChecking] = useState(false);
+  const [approvalMessage, setApprovalMessage] = useState<string | null>(null);
+  const pendingDisplayNameRef = useRef<string | null>(null);
+  const roleRef = useRef<UserRole | null>(null);
 
   const [activeNav, setActiveNav] = useState<NavSection>('overview');
   const [studentGradeFilter, setStudentGradeFilter] = useState<string>('all');
@@ -104,10 +119,25 @@ export default function App() {
     }, 3500);
   }, []);
 
-  const loadSchoolData = useCallback(async () => {
+  const loadSchoolData = useCallback(async (roleOverride?: UserRole) => {
+    const activeRole = roleOverride || roleRef.current;
     setDataLoading(true);
     setDataError(null);
     try {
+      if (activeRole === 'student') {
+        const data = await fetchStudentDashboardData();
+        setSettings(data.settings);
+        setClasses(data.classes);
+        setAnnouncements(data.announcements);
+        setStudents([]);
+        setTeachers([]);
+        setAttendance([]);
+        setGrades([]);
+        setFees([]);
+        setAnalytics(null);
+        return;
+      }
+
       const data = await fetchAllSchoolData();
       setSettings(data.settings);
       setStudents(data.students);
@@ -148,24 +178,52 @@ export default function App() {
     }
   }, []);
 
-  const hydrateUser = useCallback(async (firebaseUser: User) => {
+  const formatAuthError = useCallback((err: unknown): string => {
+    const code = typeof err === 'object' && err !== null && 'code' in err ? String((err as { code: unknown }).code) : '';
+    switch (code) {
+      case 'auth/operation-not-allowed':
+        return 'Email/Password sign-in is not enabled yet in Firebase Console. Enable it under Authentication → Sign-in method → Email/Password.';
+      case 'auth/email-already-in-use':
+        return 'An account with this email already exists. Switch to Sign in instead.';
+      case 'auth/invalid-credential':
+      case 'auth/wrong-password':
+      case 'auth/user-not-found':
+        return 'Invalid email or password.';
+      case 'auth/weak-password':
+        return 'Password must be at least 6 characters.';
+      case 'auth/invalid-email':
+        return 'Please enter a valid email address.';
+      case 'auth/too-many-requests':
+        return 'Too many attempts. Please wait a moment and try again.';
+      default:
+        return 'Authentication could not be completed. Please try again.';
+    }
+  }, []);
+
+  const hydrateUser = useCallback(async (firebaseUser: User): Promise<UserProfile> => {
     const isBootstrappedAdmin =
       firebaseUser.emailVerified &&
       firebaseUser.email?.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase();
+
+    const chosenName = pendingDisplayNameRef.current;
+    pendingDisplayNameRef.current = null;
 
     const userProfile = await ensureUserProfile(
       {
         uid: firebaseUser.uid,
         email: firebaseUser.email,
-        displayName: firebaseUser.displayName,
+        displayName: chosenName || firebaseUser.displayName,
       },
       isBootstrappedAdmin,
     );
+    const resolvedRole: UserRole = isBootstrappedAdmin ? 'admin' : userProfile.role;
+    roleRef.current = resolvedRole;
     setProfile(userProfile);
 
     if (userProfile.role !== 'pending' || isBootstrappedAdmin) {
-      await loadSchoolData();
+      await loadSchoolData(resolvedRole);
     }
+    return userProfile;
   }, [loadSchoolData]);
 
   useEffect(() => {
@@ -173,6 +231,7 @@ export default function App() {
       setUser(nextUser);
       setProfile(null);
       setAuthError(null);
+      setApprovalMessage(null);
       if (nextUser) {
         try {
           await testConnection();
@@ -181,13 +240,15 @@ export default function App() {
           console.error('Auth hydration failed:', err);
           setAuthError('Could not initialize your account profile. Please try signing in again.');
         }
+      } else {
+        roleRef.current = null;
       }
       setAuthReady(true);
     });
     return unsub;
   }, [hydrateUser]);
 
-  async function handleSignIn() {
+  async function handleGoogleSignIn() {
     setAuthLoading(true);
     setAuthError(null);
     try {
@@ -202,8 +263,69 @@ export default function App() {
     }
   }
 
+  async function handleEmailSignIn(email: string, password: string) {
+    setAuthLoading(true);
+    setAuthError(null);
+    try {
+      await signInWithEmailAndPassword(auth, email, password);
+    } catch (err) {
+      setAuthError(formatAuthError(err));
+    } finally {
+      setAuthLoading(false);
+    }
+  }
+
+  async function handleEmailSignUp(displayName: string, email: string, password: string) {
+    setAuthLoading(true);
+    setAuthError(null);
+    pendingDisplayNameRef.current = displayName;
+    try {
+      const cred = await createUserWithEmailAndPassword(auth, email, password);
+      await updateProfile(cred.user, { displayName }).catch(() => {});
+      await sendEmailVerification(cred.user).catch(() => {});
+    } catch (err) {
+      pendingDisplayNameRef.current = null;
+      setAuthError(formatAuthError(err));
+    } finally {
+      setAuthLoading(false);
+    }
+  }
+
+  async function handleCheckApproval() {
+    if (!user) return;
+    setApprovalChecking(true);
+    setApprovalMessage(null);
+    try {
+      await user.reload();
+      await user.getIdToken(true);
+      const nextUser = auth.currentUser || user;
+      setUser(nextUser);
+      const refreshedProfile = await hydrateUser(nextUser);
+      const isBootstrapped =
+        nextUser.emailVerified && nextUser.email?.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase();
+      if (refreshedProfile.role === 'pending' && !isBootstrapped) {
+        setApprovalMessage('Still pending approval. Ask your administrator to assign your role under Settings.');
+      }
+    } catch {
+      setApprovalMessage('Could not check approval status right now. Please try again.');
+    } finally {
+      setApprovalChecking(false);
+    }
+  }
+
+  async function handleResendVerification() {
+    if (!user) return;
+    try {
+      await sendEmailVerification(user);
+      setApprovalMessage(`Verification email sent to ${user.email}.`);
+    } catch {
+      setApprovalMessage('Could not resend verification email right now. Please wait a moment and try again.');
+    }
+  }
+
   async function handleSignOut() {
     await signOut(auth);
+    roleRef.current = null;
     setProfile(null);
     setStudents([]);
     setTeachers([]);
@@ -233,13 +355,22 @@ export default function App() {
   if (!authReady) {
     return (
       <div className="min-h-screen bg-[#F7F8FA] flex items-center justify-center">
-        <p className="text-sm text-[#64748B]">Loading ScholarsLedger...</p>
+        <p className="text-sm text-[#64748B]">Loading Hayu School...</p>
       </div>
     );
   }
 
   if (!user) {
-    return <SignInView loading={authLoading} error={authError} onSignIn={handleSignIn} />;
+    return (
+      <SignInView
+        loading={authLoading}
+        error={authError}
+        onClearError={() => setAuthError(null)}
+        onGoogleSignIn={handleGoogleSignIn}
+        onEmailSignIn={handleEmailSignIn}
+        onEmailSignUp={handleEmailSignUp}
+      />
+    );
   }
 
   if (!profile) {
@@ -271,25 +402,37 @@ export default function App() {
     return (
       <PendingApprovalView
         profile={profile}
+        emailVerified={user.emailVerified}
+        checking={approvalChecking}
+        statusMessage={approvalMessage}
         onSignOut={handleSignOut}
         onRefresh={() => {
-          void hydrateUser(user);
+          void handleCheckApproval();
+        }}
+        onResendVerification={() => {
+          void handleResendVerification();
         }}
       />
     );
   }
 
   const isAdmin = effectiveRole === 'admin';
+  const isStudent = effectiveRole === 'student';
   const canTeach = isAdmin || effectiveRole === 'teacher';
   const isEmpty = students.length === 0 && teachers.length === 0 && classes.length === 0;
   const schoolName = settings?.schoolName || 'Alderbrook Academy';
   const currentTerm = settings?.currentTerm || 'Term 2';
+  const visibleNav: NavSection =
+    isStudent && activeNav !== 'overview' && activeNav !== 'classes' && activeNav !== 'announcements'
+      ? 'overview'
+      : activeNav;
 
   return (
     <div className="min-h-screen bg-[#F7F8FA] flex">
       <Sidebar
-        active={activeNav}
+        active={visibleNav}
         onSelect={(nav) => {
+          if (isStudent && nav !== 'overview' && nav !== 'classes' && nav !== 'announcements') return;
           setSectionJump((prev) => ({ gradeLevel: 'all', classId: '', openRoster: false, token: prev.token + 1 }));
           setActiveNav(nav);
         }}
@@ -316,7 +459,7 @@ export default function App() {
               <span className="text-[#64748B] truncate hidden sm:inline">{schoolName}</span>
               <span className="text-[#CBD5E1] hidden sm:inline" aria-hidden="true">/</span>
               <span className="font-semibold text-[#0F172A] whitespace-nowrap">
-                {SECTION_LABELS[activeNav]}
+                {SECTION_LABELS[visibleNav]}
               </span>
             </div>
           </div>
@@ -324,7 +467,7 @@ export default function App() {
           <div className="flex items-center gap-3 shrink-0">
             <button
               type="button"
-              onClick={() => void loadSchoolData()}
+              onClick={() => void loadSchoolData(effectiveRole)}
               disabled={dataLoading}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#334155] border border-[#E4E7EC] rounded-md hover:bg-[#F8FAFC] disabled:opacity-50 transition-colors whitespace-nowrap cursor-pointer"
             >
@@ -342,22 +485,56 @@ export default function App() {
             </div>
           ) : null}
 
-          {activeNav === 'overview' ? (
+          {visibleNav === 'overview' ? (
             <OverviewView
               settings={settings}
               analytics={analytics}
               analyticsLoading={analyticsLoading || dataLoading}
               announcements={announcements}
               isAdmin={isAdmin}
+              isStudent={isStudent}
+              classCount={classes.length}
               isEmpty={isEmpty}
               seeding={seeding}
               onLoadSample={handleLoadSample}
-              onNavigate={setActiveNav}
+              onNavigate={(nav) => {
+                if (isStudent && nav !== 'overview' && nav !== 'classes' && nav !== 'announcements') return;
+                setActiveNav(nav);
+              }}
               onSelectGrade={(grade) => {
+                if (isStudent) return;
                 setStudentGradeFilter(grade);
                 setActiveNav('students');
               }}
             />
+          ) : isStudent ? (
+            visibleNav === 'classes' ? (
+              <ClassesView
+                classes={classes}
+                teachers={[]}
+                students={[]}
+                attendance={[]}
+                grades={[]}
+                uid={user.uid}
+                isAdmin={false}
+                isStudent
+                onOpenAttendance={() => {}}
+                onOpenGrades={() => {}}
+                onRefresh={() => loadSchoolData('student')}
+                onToast={showToast}
+              />
+            ) : (
+              <AnnouncementsView
+                announcements={announcements}
+                uid={user.uid}
+                authorName={profile.displayName}
+                canPost={false}
+                isAdmin={false}
+                isStudent
+                onRefresh={() => loadSchoolData('student')}
+                onToast={showToast}
+              />
+            )
           ) : activeNav === 'students' ? (
             <StudentsView
               students={students}
@@ -443,6 +620,7 @@ export default function App() {
               authorName={profile.displayName}
               canPost={canTeach}
               isAdmin={isAdmin}
+              isStudent={isStudent}
               onRefresh={loadSchoolData}
               onToast={showToast}
             />

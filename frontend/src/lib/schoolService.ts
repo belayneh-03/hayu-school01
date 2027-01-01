@@ -46,7 +46,31 @@ export async function ensureUserProfile(user: {
     const ref = doc(db, 'users', user.uid);
     const snap = await getDoc(ref);
     if (snap.exists()) {
-      return snap.data() as UserProfile;
+      const existingProfile = snap.data() as UserProfile;
+      if (isBootstrappedAdmin) {
+        if (existingProfile.role !== 'admin') {
+          await updateDoc(ref, {
+            displayName: existingProfile.displayName,
+            role: 'admin',
+            updatedAt: serverTimestamp(),
+          });
+        }
+        const adminRef = doc(db, 'admins', user.uid);
+        const adminSnap = await getDoc(adminRef);
+        if (!adminSnap.exists()) {
+          await setDoc(adminRef, {
+            uid: user.uid,
+            email: existingProfile.email || user.email || '',
+            grantedBy: user.uid,
+            createdAt: serverTimestamp(),
+          });
+        }
+        if (existingProfile.role !== 'admin') {
+          const refreshed = await getDoc(ref);
+          return refreshed.data() as UserProfile;
+        }
+      }
+      return existingProfile;
     }
 
     const email = user.email || '';
@@ -162,6 +186,44 @@ export async function fetchAllSchoolData(): Promise<{
   };
 }
 
+export async function fetchStudentDashboardData(): Promise<{
+  settings: SchoolSettings | null;
+  classes: SchoolClass[];
+  announcements: Announcement[];
+}> {
+  const [settingsSnap, classesSnap, announcementsSnap] = await Promise.all([
+    getDoc(doc(db, 'settings', 'primary')).catch((e) =>
+      handleFirestoreError(e, OperationType.GET, 'settings/primary'),
+    ),
+    getDocs(query(collection(db, 'classes'), limit(100))).catch((e) =>
+      handleFirestoreError(e, OperationType.LIST, 'classes'),
+    ),
+    getDocs(
+      query(
+        collection(db, 'announcements'),
+        where('audience', 'in', ['all', 'students']),
+        limit(100),
+      ),
+    ).catch((e) =>
+      handleFirestoreError(e, OperationType.LIST, 'announcements'),
+    ),
+  ]);
+
+  const classes = classesSnap.docs
+    .map((d) => ({ id: d.id, ...(d.data() as Omit<SchoolClass, 'id'>) }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+  const announcements = announcementsSnap.docs
+    .map((d) => ({ id: d.id, ...(d.data() as Omit<Announcement, 'id'>) }))
+    .sort((a, b) => (b.createdAt?.seconds ?? 0) - (a.createdAt?.seconds ?? 0));
+
+  return {
+    settings: settingsSnap.exists() ? (settingsSnap.data() as SchoolSettings) : null,
+    classes,
+    announcements,
+  };
+}
+
 export async function fetchUsersForAdmin(): Promise<UserProfile[]> {
   try {
     const snap = await getDocs(query(collection(db, 'users'), limit(100)));
@@ -192,6 +254,12 @@ export async function updateUserRole(
           grantedBy: adminUid,
           createdAt: serverTimestamp(),
         });
+      }
+    } else if (target.role === 'admin' && target.uid !== adminUid) {
+      const adminRef = doc(db, 'admins', target.uid);
+      const adminSnap = await getDoc(adminRef);
+      if (adminSnap.exists()) {
+        await deleteDoc(adminRef).catch(() => {});
       }
     }
   } catch (error) {

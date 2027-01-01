@@ -1,6 +1,6 @@
 import type { Timestamp } from 'firebase/firestore';
 
-export type UserRole = 'admin' | 'teacher' | 'staff' | 'pending';
+export type UserRole = 'admin' | 'teacher' | 'staff' | 'student' | 'pending';
 export type EnrollmentStatus = 'active' | 'inactive' | 'graduated';
 export type TeacherStatus = 'active' | 'on_leave' | 'inactive';
 export type StudentGender = 'Female' | 'Male' | 'Other' | 'Unspecified';
